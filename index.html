@@ -1,0 +1,1034 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>شباب العبيلان - نظام إدارة الميزانية المتقدم</title>
+    
+    <!-- Firebase App (الضروري لأي خدمة Firebase) -->
+    <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js"></script>
+    <!-- Firebase Firestore (للتخزين) -->
+    <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-firestore-compat.js"></script>
+    
+    <!-- أيقونات -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+
+    <!-- مكتبة Excel -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+
+    <style>
+        :root {
+            --primary: #1e3a8a;
+            --secondary: #16a34a;
+            --accent: #d97706;
+            --danger: #dc2626;
+            --dark: #1f2937;
+            --light: #f8fafc;
+            --gray: #6b7280;
+        }
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+        body {
+            background: linear-gradient(135deg, #f0f9ff 0%, #e0f2fe 100%);
+            color: #1e3a8a; line-height: 1.6; min-height: 100vh; padding: 20px;
+        }
+        .container { width: 100%; max-width: 1400px; margin: 0 auto; padding: 20px; }
+        header {
+            background: linear-gradient(135deg, var(--primary) 0%, #2d4ba8 100%);
+            color: white; padding: 1.5rem; border-radius: 15px; margin-bottom: 25px;
+            box-shadow: 0 8px 20px rgba(0, 0, 0, 0.15); text-align: center; border: 2px solid #fff;
+        }
+        header h1 { margin-bottom: 10px; font-size: 2.2rem; }
+        header p { font-size: 1.1rem; opacity: 0.9; }
+
+        .login-section, .budget-summary, .expenses-form, .expenses-list, .admin-panel,
+        .overall-budget, .budget-configuration, .backup-section {
+            background: white; padding: 25px; border-radius: 15px;
+            box-shadow: 0 6px 15px rgba(0, 0, 0, 0.08); border: 1px solid #e2e8f0;
+            margin-bottom: 25px;
+        }
+
+        .login-section { text-align: center; }
+        .login-section h2 { color: var(--primary); margin-bottom: 20px; }
+        .user-selection { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 15px; margin: 25px 0; }
+        .user-btn {
+            padding: 15px; background: linear-gradient(135deg, var(--primary) 0%, #2d4ba8 100%);
+            color: white; border: none; border-radius: 12px; cursor: pointer; transition: all 0.3s;
+            font-weight: bold; font-size: 1.1rem; box-shadow: 0 4px 8px rgba(0,0,0,0.1);
+            display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 80px;
+        }
+        .user-btn:hover { transform: translateY(-5px); box-shadow: 0 8px 16px rgba(0,0,0,0.2); }
+        .admin-btn { background: linear-gradient(135deg, var(--danger) 0%, #ef4444 100%); }
+        .pin-form { margin-top: 20px; padding: 20px; background: #f1f5f9; border-radius: 10px; display: none; }
+        .pin-form.visible { display: block; }
+
+        .form-group { margin-bottom: 20px; }
+        .form-group label { display: block; margin-bottom: 8px; font-weight: bold; color: var(--dark); }
+        .form-group input, .form-group select, .form-group textarea {
+            width: 100%; padding: 12px; border: 1px solid #cbd5e1; border-radius: 10px; font-size: 1rem;
+        }
+        .btn {
+            padding: 12px 16px; background: linear-gradient(135deg, var(--primary) 0%, #2d4ba8 100%);
+            color: white; border: none; border-radius: 10px; cursor: pointer; transition: all 0.3s; font-weight: bold;
+        }
+        .btn:hover { transform: translateY(-2px); box-shadow: 0 6px 12px rgba(0,0,0,0.15); }
+        .btn-block { width: 100%; }
+        .btn-danger { background: linear-gradient(135deg, var(--danger) 0%, #ef4444 100%); }
+        .btn-warning { background: linear-gradient(135deg, var(--accent) 0%, #f59e0b 100%); }
+        .btn-secondary { background: linear-gradient(135deg, var(--secondary) 0%, #22c55e 100%); }
+
+        .dashboard { display: grid; grid-template-columns: 1fr 2fr; gap: 25px; margin-bottom: 35px; }
+        @media (max-width: 900px) { .dashboard { grid-template-columns: 1fr; } }
+
+        .budget-summary h2, .expenses-list h2, .overall-budget h2, .budget-configuration h2 {
+            color: var(--primary); margin-bottom: 20px; padding-bottom: 15px; border-bottom: 2px solid #e2e8f0;
+            display: flex; align-items: center; gap: 12px;
+        }
+        .user-budget { display: flex; justify-content: space-between; margin-bottom: 15px; padding: 15px; border-radius: 10px; background-color: #f1f5f9; align-items: center; }
+
+        .expense-item { display: flex; justify-content: space-between; padding: 15px; border-bottom: 1px solid #e2e8f0; align-items: center; gap: 12px; }
+        .expense-item:last-child { border-bottom: none; }
+        .expense-actions { display: flex; gap: 8px; }
+
+        .progress-bar { height: 12px; background-color: #e2e8f0; border-radius: 6px; margin-top: 8px; overflow: hidden; }
+        .progress-bar-inner { height: 100%; background: linear-gradient(135deg, var(--secondary) 0%, #22c55e 100%); border-radius: 6px; transition: width 0.5s ease; }
+
+        .hidden { display: none; }
+
+        .user-info {
+            display: flex; align-items: center; margin-bottom: 25px; padding: 20px;
+            background: linear-gradient(135deg, #f1f5f9 0%, #e2e8f0 100%); border-radius: 15px; box-shadow: 0 4px 8px rgba(0,0,0,0.05);
+            gap: 16px;
+        }
+        .user-avatar {
+            width: 60px; height: 60px; border-radius: 50%;
+            background: linear-gradient(135deg, var(--primary) 0%, #2d4ba8 100%); color: white; display: flex; justify-content: center; align-items: center; font-size: 1.5rem;
+        }
+        .user-details h2 { color: var(--primary); margin-bottom: 5px; }
+        .user-details p { color: var(--gray); }
+
+        .no-expenses { text-align: center; padding: 30px; color: var(--gray); }
+        footer { text-align: center; margin-top: 40px; padding: 20px; color: var(--gray); }
+
+        .notification {
+            position: fixed; bottom: 20px; right: 20px; padding: 15px 20px; background: var(--secondary);
+            color: white; border-radius: 8px; box-shadow: 0 4px 8px rgba(0,0,0,0.2); z-index: 2000; display: none;
+        }
+        .notification.show { display: block; animation: fadeIn 0.3s, fadeOut 0.3s 2.7s forwards; }
+        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+        @keyframes fadeOut { from { opacity: 1; } to { opacity: 0; } }
+
+        .logout-btn { background: var(--danger); margin-right: auto; }
+
+        .backup-buttons { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; }
+        @media (max-width: 600px) { .backup-buttons { grid-template-columns: 1fr; } }
+
+        .receipt-upload { margin: 15px 0; padding: 15px; border: 2px dashed #cbd5e1; border-radius: 10px; text-align: center; }
+        .receipt-preview { max-width: 100%; max-height: 200px; margin-top: 10px; display: none; border-radius: 8px; border: 1px solid #e2e8f0; }
+        .expense-details { background: #f8fafc; padding: 15px; border-radius: 10px; margin-top: 15px; }
+        .expense-details h4 { margin-bottom: 10px; color: var(--primary); }
+        .expense-details-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+        .detail-item { margin-bottom: 10px; }
+        .detail-item strong { display: block; margin-bottom: 5px; color: var(--dark); }
+        .receipt-image { max-width: 100%; max-height: 150px; border-radius: 8px; margin-top: 10px; border: 1px solid #e2e8f0; }
+
+        .admin-expense-item { padding: 15px; border-bottom: 1px solid #e2e8f0; margin-bottom: 15px; }
+        .admin-expense-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+        .admin-expense-details { background: #f1f5f9; padding: 15px; border-radius: 8px; margin-top: 10px; }
+
+        .filter-section { display: flex; gap: 10px; margin-bottom: 20px; flex-wrap: wrap; }
+        .filter-section select, .filter-section input { padding: 10px; border: 1px solid #cbd5e1; border-radius: 8px; }
+
+        .budget-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 20px; margin-top: 20px; }
+        .budget-card { background: #f8fafc; padding: 20px; border-radius: 12px; border: 1px solid #e2e8f0; text-align: center; }
+        .budget-card h3 { color: var(--primary); margin-bottom: 15px; }
+        .budget-card .amount { font-size: 1.8rem; font-weight: bold; color: var(--dark); margin-bottom: 10px; }
+        .budget-card .description { color: var(--gray); font-size: 0.9rem; }
+
+        .user-budget-progress { margin-top: 25px; }
+        .user-progress { margin-bottom: 15px; }
+        .user-progress-header { display: flex; justify-content: space-between; margin-bottom: 8px; }
+
+        .budget-config-form { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+        @media (max-width: 768px) { .budget-config-form { grid-template-columns: 1fr; } }
+
+        .budget-distribution { margin-top: 20px; }
+        .distribution-item { display: flex; justify-content: space-between; align-items: center; padding: 10px; border-bottom: 1px solid #e2e8f0; gap: 10px; }
+        .distribution-item:last-child { border-bottom: none; }
+        .distribution-item input { width: 150px; text-align: left; }
+
+        .danger-text { color: var(--danger); font-weight: bold; }
+        .muted { color: var(--gray); font-size: 0.9rem; }
+        
+        .firebase-status {
+            position: fixed;
+            top: 10px;
+            right: 10px;
+            padding: 5px 10px;
+            border-radius: 4px;
+            font-size: 12px;
+            z-index: 1000;
+        }
+        .firebase-connected {
+            background-color: var(--secondary);
+            color: white;
+        }
+        .firebase-disconnected {
+            background-color: var(--danger);
+            color: white;
+        }
+    </style>
+</head>
+<body>
+    <div class="firebase-status firebase-disconnected" id="firebaseStatus">غير متصل بقاعدة البيانات</div>
+    
+    <div class="container">
+        <header>
+            <h1>شباب العبيلان - نظام إدارة الميزانية المتقدم</h1>
+            <p>نظام متكامل مع إدارة الفواتير وتفاصيل الصرف</p>
+        </header>
+
+        <!-- تسجيل الدخول -->
+        <div id="loginPanel">
+            <div class="login-section">
+                <h2><i class="fas fa-lock"></i> تسجيل الدخول إلى حسابك</h2>
+                <p>اختر اسمك وأدخل رمز الدخول الخاص بك</p>
+
+                <div class="user-selection">
+                    <button class="user-btn" data-user="1"><i class="fas fa-user"></i> أبو خالد النفيسة</button>
+                    <button class="user-btn" data-user="2"><i class="fas fa-user"></i> أبو عبدالعزيز الجبرين</button>
+                    <button class="user-btn" data-user="3"><i class="fas fa-user"></i> معاذ الخريف</button>
+                    <button class="user-btn" data-user="4"><i class="fas fa-user"></i> ياسر القاسم</button>
+                    <button class="user-btn" data-user="5"><i class="fas fa-user"></i> أبو محمد الهبدان</button>
+                    <button class="user-btn admin-btn" data-user="admin"><i class="fas fa-crown"></i> أبو مالك الريس</button>
+                </div>
+
+                <div class="pin-form" id="pinForm">
+                    <div class="form-group">
+                        <label for="pinCode">أدخل رمز الدخول السري</label>
+                        <input type="password" id="pinCode" placeholder="الرمز المكون من 4 أرقام">
+                    </div>
+                    <button class="btn btn-block" id="loginBtn">دخول</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- لوحة المستخدم -->
+        <div id="userPanel" class="hidden">
+            <div class="user-info">
+                <div class="user-avatar" id="currentUserAvatar">أ</div>
+                <div class="user-details">
+                    <h2 id="currentUserName">—</h2>
+                    <p id="currentUserBudget">الميزانية المتبقية: —</p>
+                </div>
+                <button class="btn logout-btn" id="logoutBtn"><i class="fas fa-sign-out-alt"></i> تسجيل الخروج</button>
+            </div>
+
+            <div class="dashboard">
+                <div class="budget-summary">
+                    <h2><i class="fas fa-chart-pie"></i> ملخص ميزانيتك</h2>
+                    <div id="userBudgetInfo"></div>
+                </div>
+
+                <div class="expenses-form">
+                    <h2><i class="fas fa-plus-circle"></i> إضافة مصروف جديد</h2>
+                    <form id="addExpenseForm">
+                        <div class="form-group">
+                            <label for="expenseAmount">المبلغ (ريال سعودي)</label>
+                            <input type="number" id="expenseAmount" required step="0.01" min="0.01" placeholder="أدخل المبلغ">
+                        </div>
+                        <div class="form-group">
+                            <label for="expenseDescription">وصف المصروف</label>
+                            <input type="text" id="expenseDescription" required placeholder="أدخل وصف المصروف">
+                        </div>
+                        <div class="form-group">
+                            <label for="expenseDate">تاريخ الصرف</label>
+                            <input type="date" id="expenseDate" required>
+                        </div>
+                        <div class="form-group">
+                            <label for="paymentLocation">مكان الدفع</label>
+                            <input type="text" id="paymentLocation" placeholder="أين تم الدفع؟">
+                        </div>
+                        <div class="form-group">
+                            <label for="paymentDetails">تفاصيل إضافية</label>
+                            <textarea id="paymentDetails" rows="3" placeholder="أضف تفاصيل إضافية عن الصرف"></textarea>
+                        </div>
+
+                        <div class="receipt-upload">
+                            <label for="receiptImage">رفع صورة الفاتورة (اختياري)</label><br>
+                            <input type="file" id="receiptImage" accept="image/*" style="display:none">
+                            <button type="button" class="btn" id="uploadReceiptBtn" style="margin-top: 10px;">
+                                <i class="fas fa-upload"></i> اختيار صورة الفاتورة
+                            </button>
+                            <img id="receiptPreview" class="receipt-preview" alt="صورة الفاتورة">
+                        </div>
+
+                        <button type="submit" class="btn btn-block"><i class="fas fa-save"></i> إضافة المصروف</button>
+                    </form>
+                </div>
+            </div>
+
+            <div class="expenses-list">
+                <h2><i class="fas fa-history"></i> سجل مصروفاتك</h2>
+                <div id="expensesContainer"></div>
+            </div>
+        </div>
+
+        <!-- لوحة المسؤول -->
+        <div id="adminPanel" class="hidden">
+            <div class="admin-panel">
+                <div class="user-info">
+                    <div class="user-avatar">م</div>
+                    <div class="user-details">
+                        <h2>أبو مالك الريس (الحساب الرئيسي)</h2>
+                        <p>لوحة التحكم الرئيسية لمتابعة جميع مصروفات المجموعة وتحديد الميزانيات</p>
+                    </div>
+                    <button class="btn logout-btn" id="adminLogoutBtn"><i class="fas fa-sign-out-alt"></i> تسجيل الخروج</button>
+                </div>
+
+                <!-- تحديد الميزانية -->
+                <div class="budget-configuration">
+                    <h2><i class="fas fa-cog"></i> تحديد الميزانية العامة</h2>
+                    <div class="budget-config-form">
+                        <div class="form-group">
+                            <label for="totalBudget">الميزانية الإجمالية (ريال سعودي)</label>
+                            <input type="number" id="totalBudget" step="100" min="0" placeholder="أدخل الميزانية الإجمالية">
+                            <div class="muted" id="totalBudgetMeta"></div>
+                        </div>
+                        <div class="form-group">
+                            <label for="distributionMethod">طريقة التوزيع</label>
+                            <select id="distributionMethod">
+                                <option value="equal">توزيع متساوي</option>
+                                <option value="custom">توزيع مخصص</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="budget-distribution">
+                        <h3>توزيع الميزانية على الحسابات</h3>
+                        <div id="budgetDistribution"></div>
+
+                        <div class="distribution-summary">
+                            <div id="distributionTotal">المجموع: 0 ر.س</div>
+                            <div id="distributionRemaining">المتبقي من الإجمالي: 0 ر.س</div>
+                        </div>
+
+                        <button class="btn btn-block" id="saveBudgetBtn" style="margin-top: 15px;">
+                            <i class="fas fa-save"></i> حفظ الميزانية
+                        </button>
+                    </div>
+                </div>
+
+                <!-- الميزانية العامة -->
+                <div class="overall-budget">
+                    <h2><i class="fas fa-chart-bar"></i> الميزانية العامة للمجموعة</h2>
+                    <div id="overallBudgetInfo"></div>
+                </div>
+
+                <!-- أدوات النسخ الاحتياطي والتصدير -->
+                <div class="backup-section">
+                    <h2><i class="fas fa-database"></i> النسخ الاحتياطي والتصدير</h2>
+                    <div class="backup-buttons">
+                        <button class="btn btn-secondary" id="exportExcelBtn"><i class="fas fa-file-excel"></i> حفظ نسخة Excel</button>
+                        <button class="btn" id="exportJsonBtn"><i class="fas fa-file-arrow-down"></i> تصدير JSON</button>
+                        <label class="btn btn-warning" for="importJsonInput"><i class="fas fa-file-arrow-up"></i> استيراد JSON</label>
+                        <input type="file" id="importJsonInput" accept="application/json" style="display:none">
+                        <button class="btn btn-danger" id="clearAllBtn"><i class="fas fa-trash"></i> مسح كل البيانات</button>
+                    </div>
+                    <div class="data-management" style="margin-top:15px;">
+                        <div class="muted" id="lastUpdatedInfo">—</div>
+                    </div>
+                </div>
+
+                <h2><i class="fas fa-list"></i> متابعة المصروفات</h2>
+                <p>من هنا يمكنك متابعة جميع مصروفات أفراد المجموعة بالتفصيل</p>
+
+                <!-- فلاتر -->
+                <div class="filter-section">
+                    <select id="userFilter">
+                        <option value="">جميع المستخدمين</option>
+                        <option value="1">أبو خالد النفيسة</option>
+                        <option value="2">أبو عبدالعزيز الجبرين</option>
+                        <option value="3">معاذ الخريف</option>
+                        <option value="4">ياسر القاسم</option>
+                        <option value="5">أبو محمد الهبدان</option>
+                        <option value="6">أبو مالك الريس (المسؤول)</option>
+                    </select>
+                    <input type="date" id="dateFromFilter" placeholder="من تاريخ">
+                    <input type="date" id="dateToFilter" placeholder="إلى تاريخ">
+                    <button class="btn" id="applyFilterBtn">تطبيق الفلتر</button>
+                    <button class="btn btn-warning" id="resetFilterBtn">إعادة الضبط</button>
+                </div>
+
+                <div id="adminExpensesList"></div>
+            </div>
+        </div>
+
+        <footer>
+            <p>تم التطوير بواسطة <strong>شباب العبيلان</strong> - 2025</p>
+            <p>نظام متكامل لإدارة الميزانية ومتابعة الفواتير</p>
+        </footer>
+    </div>
+
+    <div class="notification" id="notification">تم حفظ البيانات بنجاح!</div>
+
+    <script>
+        // ==== تهيئة Firebase ====
+        const firebaseConfig = {
+            apiKey: "AIzaSyBnstfXlwFgQIMqugk5xs-NCc6I0vmWTN0",
+            authDomain: "alobilanmony.firebaseapp.com",
+            projectId: "alobilanmony",
+            storageBucket: "alobilanmony.firebasestorage.app",
+            messagingSenderId: "639299257551",
+            appId: "1:639299257551:web:7bdecb0b0154e6cd3463ba",
+            measurementId: "G-021KLB3K76"
+        };
+
+        // تهيئة Firebase
+        firebase.initializeApp(firebaseConfig);
+        const db = firebase.firestore();
+        
+        // تحديث حالة الاتصال
+        firebase.firestore().enableNetwork()
+        .then(() => {
+            document.getElementById('firebaseStatus').textContent = "متصل بقاعدة البيانات";
+            document.getElementById('firebaseStatus').className = "firebase-status firebase-connected";
+        })
+        .catch((err) => {
+            console.error("فشل الاتصال بقاعدة البيانات:", err);
+            document.getElementById('firebaseStatus').textContent = "غير متصل - استخدام التخزين المحلي";
+            document.getElementById('firebaseStatus').className = "firebase-status firebase-disconnected";
+        });
+
+        // ==== البيانات الأساسية ====
+        let users = [
+            { id: 1, name: "أبو خالد النفيسة", pin: "1111", budget: 5000, expenses: [] },
+            { id: 2, name: "أبو عبدالعزيز الجبرين", pin: "2222", budget: 5000, expenses: [] },
+            { id: 3, name: "معاذ الخريف", pin: "3333", budget: 5000, expenses: [] },
+            { id: 4, name: "ياسر القاسم", pin: "4444", budget: 5000, expenses: [] },
+            { id: 5, name: "أبو محمد الهبدان", pin: "5555", budget: 5000, expenses: [] },
+            { id: 6, name: "أبو مالك الريس", pin: "1234", budget: 0, expenses: [], isAdmin: true }
+        ];
+        
+        // إعدادات التطبيق (الميزانية العامة وطريقة التوزيع)
+        let appSettings = {
+            totalBudget: 0,
+            distributionMethod: 'equal',
+            lastUpdated: null
+        };
+
+        // حالة الجلسة
+        let currentUser = null;
+        let selectedUser = null;
+        let receiptImageData = null;
+
+        // عناصر DOM
+        const loginPanel = document.getElementById('loginPanel');
+        const userPanel = document.getElementById('userPanel');
+        const adminPanel = document.getElementById('adminPanel');
+        const pinForm = document.getElementById('pinForm');
+        const currentUserAvatar = document.getElementById('currentUserAvatar');
+        const currentUserName = document.getElementById('currentUserName');
+        const currentUserBudget = document.getElementById('currentUserBudget');
+        const userBudgetInfo = document.getElementById('userBudgetInfo');
+        const addExpenseForm = document.getElementById('addExpenseForm');
+        const expensesContainer = document.getElementById('expensesContainer');
+        const adminExpensesList = document.getElementById('adminExpensesList');
+        const notification = document.getElementById('notification');
+        const loginBtn = document.getElementById('loginBtn');
+        const logoutBtn = document.getElementById('logoutBtn');
+        const adminLogoutBtn = document.getElementById('adminLogoutBtn');
+        const pinCodeInput = document.getElementById('pinCode');
+        const receiptImageInput = document.getElementById('receiptImage');
+        const receiptPreview = document.getElementById('receiptPreview');
+        const uploadReceiptBtn = document.getElementById('uploadReceiptBtn');
+        const overallBudgetInfo = document.getElementById('overallBudgetInfo');
+
+        // فلاتر
+        const userFilter = document.getElementById('userFilter');
+        const dateFromFilter = document.getElementById('dateFromFilter');
+        const dateToFilter = document.getElementById('dateToFilter');
+        const applyFilterBtn = document.getElementById('applyFilterBtn');
+        const resetFilterBtn = document.getElementById('resetFilterBtn');
+
+        // تحديد الميزانية
+        const totalBudgetInput = document.getElementById('totalBudget');
+        const totalBudgetMeta = document.getElementById('totalBudgetMeta');
+        const distributionMethodSelect = document.getElementById('distributionMethod');
+        const budgetDistributionContainer = document.getElementById('budgetDistribution');
+        const distributionTotalElement = document.getElementById('distributionTotal');
+        const distributionRemainingElement = document.getElementById('distributionRemaining');
+        const saveBudgetBtn = document.getElementById('saveBudgetBtn');
+
+        // نسخ احتياطي وتصدير
+        const exportExcelBtn = document.getElementById('exportExcelBtn');
+        const exportJsonBtn = document.getElementById('exportJsonBtn');
+        const importJsonInput = document.getElementById('importJsonInput');
+        const clearAllBtn = document.getElementById('clearAllBtn');
+        const lastUpdatedInfo = document.getElementById('lastUpdatedInfo');
+
+        // ==== وظائف مساعدة ====
+        function formatCurrency(n) {
+            return (Number(n) || 0).toLocaleString('ar-SA', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' ر.س';
+        }
+        function percent(used, total) {
+            if (!total || total <= 0) return 0;
+            return Math.min(100, Math.max(0, (used / total) * 100));
+        }
+
+        // ==== التهيئة ====
+        function initApp() {
+            loadData();
+
+            // أزرار اختيار المستخدم
+            document.querySelectorAll('.user-btn').forEach(btn => {
+                btn.addEventListener('click', function() {
+                    const userId = this.getAttribute('data-user');
+                    selectedUser = users.find(user => user.id === (userId === 'admin' ? 6 : parseInt(userId)));
+                    if (selectedUser) pinForm.classList.add('visible');
+                });
+            });
+
+            // دخول
+            loginBtn.addEventListener('click', loginUser);
+            pinCodeInput.addEventListener('keypress', e => { if (e.key === 'Enter') loginUser(); });
+
+            // إضافة مصروف
+            addExpenseForm.addEventListener('submit', function(e) { e.preventDefault(); addExpense(); });
+
+            // خروج
+            logoutBtn.addEventListener('click', logout);
+            adminLogoutBtn.addEventListener('click', logout);
+
+            // رفع فاتورة
+            uploadReceiptBtn.addEventListener('click', () => receiptImageInput.click());
+            receiptImageInput.addEventListener('change', function(e) {
+                if (e.target.files && e.target.files[0]) {
+                    const reader = new FileReader();
+                    reader.onload = function(ev) {
+                        receiptPreview.src = ev.target.result;
+                        receiptPreview.style.display = 'block';
+                        receiptImageData = ev.target.result;
+                    }
+                    reader.readAsDataURL(e.target.files[0]);
+                }
+            });
+
+            // تاريخ اليوم افتراضي
+            const today = new Date().toISOString().split('T')[0];
+            document.getElementById('expenseDate').value = today;
+
+            // فلاتر
+            applyFilterBtn.addEventListener('click', renderAdminExpenses);
+            resetFilterBtn.addEventListener('click', function() {
+                userFilter.value = ''; dateFromFilter.value = ''; dateToFilter.value = '';
+                renderAdminExpenses();
+            });
+
+            // إعدادات الميزانية
+            totalBudgetInput.addEventListener('input', updateBudgetDistribution);
+            distributionMethodSelect.addEventListener('change', updateBudgetDistribution);
+            saveBudgetBtn.addEventListener('click', saveBudgetConfiguration);
+
+            // تصدير/استيراد/مسح
+            exportExcelBtn.addEventListener('click', exportToExcel);
+            exportJsonBtn.addEventListener('click', exportToJSON);
+            importJsonInput.addEventListener('change', importFromJSON);
+            clearAllBtn.addEventListener('click', clearAllData);
+
+            // رسم واجهة التوزيع أول مرة
+            renderBudgetDistribution();
+            refreshMetaInfo();
+        }
+
+        // ==== تخزين محلي + Firebase ====
+        async function loadData() {
+            try {
+                // محاولة تحميل البيانات من Firebase أولاً
+                const settingsDoc = await db.collection('settings').doc('appSettings').get();
+                const usersCollection = await db.collection('users').get();
+                
+                if (settingsDoc.exists && !usersCollection.empty) {
+                    // استخدام بيانات Firebase
+                    appSettings = { ...appSettings, ...settingsDoc.data() };
+                    
+                    users = [];
+                    usersCollection.forEach(doc => {
+                        users.push(doc.data());
+                    });
+                    
+                    showNotification('تم تحميل البيانات من السحابة');
+                } else {
+                    // استخدام البيانات المحلية إذا لم توجد بيانات في Firebase
+                    const saved = JSON.parse(localStorage.getItem('shababAlabeelanData'));
+                    if (saved) {
+                        if (saved.users && Array.isArray(saved.users)) users = saved.users;
+                        if (saved.settings) appSettings = { ...appSettings, ...saved.settings };
+                    }
+                }
+            } catch (error) {
+                console.error('خطأ في تحميل البيانات من Firebase:', error);
+                // استخدام البيانات المحلية كاحتياطي
+                try {
+                    const saved = JSON.parse(localStorage.getItem('shababAlabeelanData'));
+                    if (saved) {
+                        if (saved.users && Array.isArray(saved.users)) users = saved.users;
+                        if (saved.settings) appSettings = { ...appSettings, ...saved.settings };
+                    }
+                } catch (e) { console.error('Load error', e); }
+            } finally {
+                // تعبئة مدخلات الإعدادات
+                totalBudgetInput.value = appSettings.totalBudget || 0;
+                distributionMethodSelect.value = appSettings.distributionMethod || 'equal';
+            }
+        }
+
+        async function saveData() {
+            const payload = {
+                users,
+                settings: {
+                    totalBudget: Number(totalBudgetInput.value) || 0,
+                    distributionMethod: distributionMethodSelect.value,
+                    lastUpdated: new Date().toISOString()
+                }
+            };
+            appSettings = payload.settings;
+            
+            try {
+                // حفظ البيانات في Firebase
+                await db.collection('settings').doc('appSettings').set(appSettings);
+                
+                // حفظ بيانات المستخدمين
+                const batch = db.batch();
+                users.forEach(user => {
+                    const userRef = db.collection('users').doc(user.id.toString());
+                    batch.set(userRef, user);
+                });
+                await batch.commit();
+                
+                // حفظ نسخة محلية احتياطية
+                localStorage.setItem('shababAlabeelanData', JSON.stringify(payload));
+                
+                showNotification('تم حفظ البيانات في السحابة والمحلي');
+            } catch (error) {
+                console.error('خطأ في حفظ البيانات في Firebase:', error);
+                // حفظ محلي فقط إذا فشل الحفظ في Firebase
+                localStorage.setItem('shababAlabeelanData', JSON.stringify(payload));
+                showNotification('تم حفظ البيانات محلياً فقط (لا يوجد اتصال)');
+            }
+            
+            refreshMetaInfo();
+        }
+
+        function refreshMetaInfo() {
+            if (appSettings.lastUpdated) {
+                const dt = new Date(appSettings.lastUpdated);
+                lastUpdatedInfo.textContent = `آخر حفظ: ${dt.toLocaleString('ar-SA')}`;
+            } else {
+                lastUpdatedInfo.textContent = 'لم يتم الحفظ بعد';
+            }
+            totalBudgetMeta.textContent = `يمكنك توزيع المبلغ على الحسابات بالأسفل (${users.length} حساب بما فيها حساب المسؤول).`;
+        }
+
+        // ==== دخول/خروج ====
+        function loginUser() {
+            const enteredPin = pinCodeInput.value.trim();
+            if (!enteredPin) { showNotification('يرجى إدخال رمز الدخول'); return; }
+            if (!selectedUser) { showNotification('اختر الحساب أولاً'); return; }
+
+            if (enteredPin === selectedUser.pin) {
+                currentUser = selectedUser;
+                pinCodeInput.value = ''; pinForm.classList.remove('visible');
+                if (currentUser.isAdmin) showAdminPanel(); else showUserPanel();
+                showNotification('تم تسجيل الدخول بنجاح!');
+            } else {
+                showNotification('رمز الدخول غير صحيح!');
+            }
+        }
+
+        function logout() {
+            currentUser = null; selectedUser = null;
+            userPanel.classList.add('hidden'); adminPanel.classList.add('hidden'); loginPanel.classList.remove('hidden');
+            showNotification('تم تسجيل الخروج بنجاح!');
+        }
+
+        // ==== لوحة المستخدم ====
+        function showUserPanel() {
+            loginPanel.classList.add('hidden');
+            userPanel.classList.remove('hidden');
+            adminPanel.classList.add('hidden');
+
+            currentUserAvatar.textContent = (currentUser.name || '—').charAt(0);
+            currentUserName.textContent = currentUser.name;
+            updateUserBudgetInfo();
+            renderUserExpenses();
+        }
+
+        function updateUserBudgetInfo() {
+            const spent = (currentUser.expenses || []).reduce((sum, exp) => sum + (Number(exp.amount) || 0), 0);
+            const budget = Number(currentUser.budget) || 0;
+            const remaining = budget - spent;
+            const p = percent(spent, budget);
+
+            currentUserBudget.textContent = `الميزانية المتبقية: ${formatCurrency(remaining)}`;
+
+            userBudgetInfo.innerHTML = `
+                <div class="user-budget"><span>إجمالي الميزانية:</span><strong>${formatCurrency(budget)}</strong></div>
+                <div class="user-budget"><span>المصروفات:</span><strong>${formatCurrency(spent)}</strong></div>
+                <div class="user-budget"><span>المتبقي:</span><strong>${formatCurrency(remaining)}</strong></div>
+                <div class="progress-bar"><div class="progress-bar-inner" style="width:${p}%;"></div></div>
+            `;
+        }
+
+        function addExpense() {
+            const amount = parseFloat(document.getElementById('expenseAmount').value);
+            const description = document.getElementById('expenseDescription').value.trim();
+            const date = document.getElementById('expenseDate').value;
+            const location = document.getElementById('paymentLocation').value.trim();
+            const details = document.getElementById('paymentDetails').value.trim();
+
+            if (isNaN(amount) || amount <= 0 || !description || !date) {
+                showNotification('تأكد من إدخال المبلغ والوصف والتاريخ بشكل صحيح'); return;
+            }
+
+            const expense = {
+                id: Date.now(),
+                amount, description, date, location, details,
+                receipt: receiptImageData || null
+            };
+
+            currentUser.expenses.push(expense);
+
+            // إعادة ضبط صورة الفاتورة والحقل
+            receiptImageData = null;
+            receiptPreview.style.display = 'none';
+            addExpenseForm.reset();
+            document.getElementById('expenseDate').value = new Date().toISOString().split('T')[0];
+
+            saveData();
+            updateUserBudgetInfo();
+            renderUserExpenses();
+            if (currentUser.isAdmin) { renderOverallBudget(); renderAdminExpenses(); }
+            showNotification('تمت إضافة المصروف بنجاح');
+        }
+
+        function deleteExpense(expenseId) {
+            const idx = currentUser.expenses.findIndex(e => e.id === expenseId);
+            if (idx > -1) {
+                currentUser.expenses.splice(idx, 1);
+                saveData();
+                updateUserBudgetInfo();
+                renderUserExpenses();
+                if (currentUser.isAdmin) { renderOverallBudget(); renderAdminExpenses(); }
+                showNotification('تم حذف المصروف');
+            }
+        }
+
+        function renderUserExpenses() {
+            expensesContainer.innerHTML = '';
+            const list = (currentUser.expenses || []).slice().sort((a,b) => (b.date || '').localeCompare(a.date || ''));
+            if (list.length === 0) {
+                expensesContainer.innerHTML = `<div class="no-expenses">لا توجد مصروفات مسجلة</div>`;
+                return;
+            }
+
+            list.forEach(exp => {
+                const div = document.createElement('div');
+                div.className = 'expense-item';
+                div.innerHTML = `
+                    <div style="flex:1">
+                        <strong>${exp.description}</strong> - ${formatCurrency(exp.amount)}
+                        <div class="muted" style="margin-top:4px;">${exp.date} | ${exp.location || 'غير محدد'}</div>
+                        ${exp.details ? `<div class="muted">${exp.details}</div>` : ''}
+                        ${exp.receipt ? `<img src="${exp.receipt}" class="receipt-image" alt="فاتورة">` : ''}
+                    </div>
+                    <div class="expense-actions">
+                        <button class="btn btn-danger" aria-label="حذف" title="حذف" onclick="(function(){ currentUser=users.find(u=>u.id===${currentUser.id}); deleteExpense(${exp.id}); })()"><i class="fas fa-trash"></i></button>
+                    </div>
+                `;
+                expensesContainer.appendChild(div);
+            });
+        }
+
+        // ==== لوحة المسؤول ====
+        function showAdminPanel() {
+            loginPanel.classList.add('hidden');
+            userPanel.classList.add('hidden');
+            adminPanel.classList.remove('hidden');
+            renderBudgetDistribution();
+            renderOverallBudget();
+            renderAdminExpenses();
+        }
+
+        function renderAdminExpenses() {
+            adminExpensesList.innerHTML = '';
+            let allExpenses = [];
+
+            users.forEach(user => {
+                (user.expenses || []).forEach(exp => {
+                    allExpenses.push({ ...exp, userId: user.id, userName: user.name });
+                });
+            });
+
+            // فلاتر
+            const filterUserId = userFilter.value;
+            const fromDate = dateFromFilter.value;
+            const toDate = dateToFilter.value;
+
+            if (filterUserId) allExpenses = allExpenses.filter(e => String(e.userId) === String(filterUserId));
+            if (fromDate) allExpenses = allExpenses.filter(e => e.date >= fromDate);
+            if (toDate) allExpenses = allExpenses.filter(e => e.date <= toDate);
+
+            // ترتيب بالتاريخ نزولاً
+            allExpenses.sort((a,b) => (b.date || '').localeCompare(a.date || ''));
+
+            if (allExpenses.length === 0) {
+                adminExpensesList.innerHTML = `<div class="no-expenses">لا توجد مصروفات مطابقة</div>`;
+                return;
+            }
+
+            allExpenses.forEach(exp => {
+                const div = document.createElement('div');
+                div.className = 'admin-expense-item';
+                div.innerHTML = `
+                    <div class="admin-expense-header">
+                        <strong>${exp.userName}</strong>
+                        <span>${formatCurrency(exp.amount)}</span>
+                    </div>
+                    <div class="admin-expense-details">
+                        <p><strong>الوصف:</strong> ${exp.description}</p>
+                        <p><strong>التاريخ:</strong> ${exp.date}</p>
+                        <p><strong>المكان:</strong> ${exp.location || 'غير محدد'}</p>
+                        <p><strong>تفاصيل:</strong> ${exp.details || '—'}</p>
+                        ${exp.receipt ? `<img src="${exp.receipt}" class="receipt-image" alt="فاتورة">` : ''}
+                    </div>
+                `;
+                adminExpensesList.appendChild(div);
+            });
+        }
+
+        function renderOverallBudget() {
+            const totalSet = Number(appSettings.totalBudget) || 0;
+            const totalAllocated = users.reduce((sum, u) => sum + (Number(u.budget) || 0), 0);
+            const totalSpent = users.reduce((sum, u) => {
+                return sum + (u.expenses || []).reduce((s, e) => s + (Number(e.amount) || 0), 0);
+            }, 0);
+            const unallocated = totalSet - totalAllocated;
+            const remaining = totalAllocated - totalSpent;
+
+            const cards = `
+                <div class="budget-grid">
+                    <div class="budget-card">
+                        <h3>الميزانية الإجمالية المحددة</h3>
+                        <div class="amount">${formatCurrency(totalSet)}</div>
+                        <div class="description">قيمة الحقل أعلى (تحديد الميزانية)</div>
+                    </div>
+                    <div class="budget-card">
+                        <h3>المخصص عبر الحسابات</h3>
+                        <div class="amount">${formatCurrency(totalAllocated)}</div>
+                        <div class="description">مجموع الميزانيات الموزعة على الحسابات</div>
+                    </div>
+                    <div class="budget-card">
+                        <h3>المتبقي غير مخصص</h3>
+                        <div class="amount ${unallocated < 0 ? 'danger-text' : ''}">${formatCurrency(unallocated)}</div>
+                        <div class="description">الفرق بين الإجمالي والمخصص</div>
+                    </div>
+                    <div class="budget-card">
+                        <h3>إجمالي المصروفات</h3>
+                        <div class="amount">${formatCurrency(totalSpent)}</div>
+                        <div class="description">مجموع ما تم صرفه من جميع الحسابات</div>
+                    </div>
+                    <div class="budget-card">
+                        <h3>المتبقي داخل التوزيع</h3>
+                        <div class="amount">${formatCurrency(remaining)}</div>
+                        <div class="description">المخصص - المصروف</div>
+                    </div>
+                </div>
+            `;
+
+            // تقدم كل مستخدم
+            let progresses = `<div class="user-budget-progress">`;
+            users.forEach(u => {
+                const spent = (u.expenses || []).reduce((s,e) => s + (Number(e.amount) || 0), 0);
+                const p = percent(spent, u.budget || 0);
+                progresses += `
+                    <div class="user-progress">
+                        <div class="user-progress-header">
+                            <span>${u.name}${u.isAdmin ? ' (المسؤول)' : ''}</span>
+                            <span>${formatCurrency(spent)} / ${formatCurrency(u.budget || 0)}</span>
+                        </div>
+                        <div class="progress-bar"><div class="progress-bar-inner" style="width:${p}%;"></div></div>
+                    </div>
+                `;
+            });
+            progresses += `</div>`;
+
+            overallBudgetInfo.innerHTML = cards + progresses;
+        }
+
+        // ==== توزيع الميزانية ====
+        function renderBudgetDistribution() {
+            budgetDistributionContainer.innerHTML = '';
+            users.forEach(u => {
+                const div = document.createElement('div');
+                div.className = 'distribution-item';
+                div.innerHTML = `
+                    <span>${u.name}${u.isAdmin ? ' <span class="muted">(الحساب الرئيسي)</span>' : ''}</span>
+                    <input type="number" class="distribution-input" data-id="${u.id}" value="${Number(u.budget) || 0}" step="50" min="0">
+                `;
+                budgetDistributionContainer.appendChild(div);
+            });
+
+            // مستمعي تغيّر القيم
+            document.querySelectorAll('.distribution-input').forEach(inp => {
+                inp.addEventListener('input', updateBudgetDistribution);
+            });
+
+            updateBudgetDistribution();
+        }
+
+        function updateBudgetDistribution() {
+            const total = Number(totalBudgetInput.value) || 0;
+            let sum = 0;
+
+            const inputs = Array.from(document.querySelectorAll('.distribution-input'));
+
+            if (distributionMethodSelect.value === 'equal' && total > 0) {
+                const perUser = total / users.length; // يشمل المسؤول
+                inputs.forEach(inp => {
+                    inp.value = perUser.toFixed(2);
+                    sum += perUser;
+                });
+            } else {
+                inputs.forEach(inp => { sum += Number(inp.value) || 0; });
+            }
+
+            distributionTotalElement.textContent = `المجموع: ${formatCurrency(sum)}`;
+            const remaining = total - sum;
+            distributionRemainingElement.innerHTML = `المتبقي من الإجمالي: <strong class="${remaining < 0 ? 'danger-text' : ''}">${formatCurrency(remaining)}</strong>`;
+        }
+
+        function saveBudgetConfiguration() {
+            // حفظ القيم في users
+            document.querySelectorAll('.distribution-input').forEach(inp => {
+                const userId = parseInt(inp.getAttribute('data-id'));
+                const u = users.find(x => x.id === userId);
+                if (u) u.budget = Number(inp.value) || 0;
+            });
+            // حفظ الإعدادات
+            saveData();
+            renderOverallBudget();
+            showNotification('تم حفظ الميزانية بنجاح');
+        }
+
+        // ==== إشعارات ====
+        function showNotification(msg) {
+            notification.textContent = msg;
+            notification.classList.add('show');
+            setTimeout(() => notification.classList.remove('show'), 3000);
+        }
+
+        // ==== تصدير Excel ====
+        function exportToExcel() {
+            // ورقة 1: المصروفات
+            const expensesRows = [];
+            users.forEach(user => {
+                (user.expenses || []).forEach(exp => {
+                    expensesRows.push({
+                        "المستخدم": user.name,
+                        "المبلغ": Number(exp.amount) || 0,
+                        "الوصف": exp.description || '',
+                        "التاريخ": exp.date || '',
+                        "المكان": exp.location || '',
+                        "تفاصيل": exp.details || ''
+                    });
+                });
+            });
+            const ws1 = XLSX.utils.json_to_sheet(expensesRows.length ? expensesRows : [{ملاحظة:"لا توجد مصروفات"}]);
+
+            // ورقة 2: الميزانيات والملخص
+            const budgetRows = users.map(u => {
+                const spent = (u.expenses || []).reduce((s,e) => s + (Number(e.amount)||0), 0);
+                return {
+                    "الحساب": u.name + (u.isAdmin ? " (المسؤول)" : ""),
+                    "الميزانية": Number(u.budget) || 0,
+                    "المصروف": spent,
+                    "المتبقي": (Number(u.budget)||0) - spent,
+                    "النسبة %": Number(((spent / (Number(u.budget)||1)) * 100).toFixed(2))
+                };
+            });
+            budgetRows.push({});
+            budgetRows.push({"الحساب":"الميزانية الإجمالية المحددة","الميزانية": Number(appSettings.totalBudget)||0});
+            const ws2 = XLSX.utils.json_to_sheet(budgetRows);
+
+            const wb = XLSX.utils.book_new();
+            XLSX.utils.book_append_sheet(wb, ws1, "المصروفات");
+            XLSX.utils.book_append_sheet(wb, ws2, "الميزانيات");
+            XLSX.writeFile(wb, "ميزانية_شباب_العبيلان.xlsx");
+            showNotification('تم حفظ ملف Excel بنجاح');
+        }
+
+        // ==== تصدير/استيراد JSON ====
+        function exportToJSON() {
+            const data = {
+                users,
+                settings: appSettings,
+                exportedAt: new Date().toISOString()
+            };
+            const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url; a.download = 'backup_shabab_alabeelan.json';
+            document.body.appendChild(a); a.click();
+            document.body.removeChild(a); URL.revokeObjectURL(url);
+            showNotification('تم تصدير النسخة الاحتياطية (JSON)');
+        }
+
+        function importFromJSON(e) {
+            const file = e.target.files && e.target.files[0];
+            if (!file) return;
+
+            const reader = new FileReader();
+            reader.onload = function(ev) {
+                try {
+                    const parsed = JSON.parse(ev.target.result);
+                    if (!parsed || !parsed.users || !Array.isArray(parsed.users)) throw new Error('ملف غير صالح');
+                    users = parsed.users;
+                    appSettings = { ...appSettings, ...(parsed.settings || {}) };
+                    // حفظ وإعادة رسم
+                    totalBudgetInput.value = appSettings.totalBudget || 0;
+                    distributionMethodSelect.value = appSettings.distributionMethod || 'equal';
+                    saveData();
+                    renderBudgetDistribution();
+                    renderOverallBudget();
+                    renderAdminExpenses();
+                    showNotification('تم الاستيراد بنجاح');
+                } catch (err) {
+                    console.error(err);
+                    showNotification('فشل الاستيراد: تحقق من الملف');
+                } finally {
+                    // تفريغ الاختيار ليسمح بالاستيراد مرة أخرى لنفس الملف إن لزم
+                    importJsonInput.value = '';
+                }
+            }
+            reader.readAsText(file, 'utf-8');
+        }
+
+        function clearAllData() {
+            if (!confirm('هل أنت متأكد من مسح كل البيانات؟ لا يمكن التراجع.')) return;
+            localStorage.removeItem('shababAlabeelanData');
+            // إعادة الضبط
+            users.forEach(u => { u.expenses = []; u.budget = u.budget || 0; });
+            appSettings = { totalBudget: 0, distributionMethod: 'equal', lastUpdated: null };
+            totalBudgetInput.value = 0; distributionMethodSelect.value = 'equal';
+            saveData();
+            renderBudgetDistribution();
+            renderOverallBudget();
+            renderAdminExpenses();
+            showNotification('تم مسح جميع البيانات');
+        }
+
+        // تشغيل التطبيق
+        initApp();
+    </script>
+</body>
+</html>
